@@ -22,75 +22,6 @@ Every employee connects to the same database from their own PC.
 
 ---
 
-## Step 1 — Set Up Supabase (Free, 5 min)
-
-1. Go to **https://supabase.com** → Sign up (free)
-2. Click **New Project** → name it `nyc-showroom` → set a password
-3. Wait ~2 min for it to spin up
-4. Go to **Project Settings → Database → Connection string → URI**
-5. Copy the URI — it looks like:
-   ```
-   postgresql://postgres:[YOUR-PASSWORD]@db.xxxxxxxxxxxx.supabase.co:5432/postgres
-   ```
-
----
-
-## Step 2 — Configure the App
-
-1. Copy `.env.example` → rename to `.env`
-2. Paste your Supabase URI into `.env`:
-   ```
-   DATABASE_URL=postgresql://postgres:MyPassword@db.abc123.supabase.co:5432/postgres
-   ```
-
----
-
-## Step 3 — Install Python Dependencies (dev machine only)
-
-```bash
-# Python 3.11+ required
-pip install -r requirements.txt
-```
-
----
-
-## Step 4 — Seed the Database (run once)
-
-Put `NYC_Showroom.xlsx` in the same folder, then:
-
-```bash
-python seed_database.py --excel NYC_Showroom.xlsx
-```
-
-This will:
-- Create all tables in Supabase
-- Import all 2,730+ inventory rows
-- Safe to run again — it upserts (won't create duplicates)
-
----
-
-## Step 5 — Run the App (for testing)
-
-```bash
-python main.py
-```
-
-**First login credentials:**
-- Username: `admin`
-- Password: `admin123`
-- ⚠️ Change this immediately in the Admin panel!
-
----
-
-## Step 6 — Build the .exe (for distribution)
-
-On Windows, run:
-```
-build.bat
-```
-
-Your `.exe` will be at: `dist\NYC_Showroom_Tracker.exe`
-
 **To deploy to other PCs:**
 1. Copy `dist\NYC_Showroom_Tracker.exe` to the target machine
 2. Copy `.env` into the same folder as the `.exe`
@@ -137,7 +68,6 @@ nyc_showroom_app/
 
 ## Security Notes
 - Passwords are hashed with bcrypt (never stored as plain text)
-- `.env` file is never committed to git
 - Each `.exe` instance connects directly to Supabase over SSL
 - Supabase handles backups, uptime, and security patches
 
