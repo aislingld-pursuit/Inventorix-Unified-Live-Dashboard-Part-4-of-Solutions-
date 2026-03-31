@@ -1,0 +1,414 @@
+================================================================================
+          RUST REBUILD DESIGN DOCUMENT
+          NYC Showroom Inventory Tracker
+          Team: Inventorix
+          Date: March 31, 2026
+================================================================================
+
+================================================================================
+SECTION 1: DESIGN DOCUMENT
+================================================================================
+
+1.1 SYSTEM OVERVIEW
+--------------------
+Application: NYC Showroom Inventory Tracker (Rust Rebuild)
+Purpose: Unified desktop application for managing 2,500+ showroom inventory items
+Users: Admins, Coordinators, Viewers (role-based access)
+Backend: PostgreSQL (Supabase-hosted)
+Frontend: Native desktop GUI (egui + eframe)
+Platform: Windows primary, cross-platform capable
+
+1.2 ARCHITECTURE DESIGN
+-------------------------
+
+┌─────────────────────────────────────────────────────────────┐
+│                    PRESENTATION LAYER                        │
+│  ┌─────────┐ ┌──────────┐ ┌──────────┐ ┌────────┐ ┌──────┐│
+│  │ Login   │ │Dashboard │ │Inventory │ │Transact│ │Admin ││
+│  └─────────┘ └──────────┘ └──────────┘ └────────┘ └──────┘│
+│  ┌──────────────────────────────────────────────────────┐  │
+│  │              Main App Shell (Navigation)              │  │
+│  └──────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+                           │
+┌─────────────────────────────────────────────────────────────┐
+│                    BUSINESS LOGIC LAYER                      │
+│  ┌──────────────┐ ┌─────────────┐ ┌─────────────────────┐  │
+│  │ Auth Manager │ │State Manager│ │ Transaction Handler │  │
+│  └──────────────┘ └─────────────┘ └─────────────────────┘  │
+│  ┌──────────────┐ ┌─────────────┐ ┌─────────────────────┐  │
+│  │Cache Manager │ │Validator    │ │ Permission Checker  │  │
+│  └──────────────┘ └─────────────┘ └─────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+                           │
+┌─────────────────────────────────────────────────────────────┐
+│                    DATA ACCESS LAYER                         │
+│  ┌──────────────────────────────────────────────────────┐  │
+│  │              Connection Pool (sqlx::PgPool)           │  │
+│  └──────────────────────────────────────────────────────┘  │
+│  ┌────────────┐ ┌──────────┐ ┌──────────┐ ┌────────────┐  │
+│  │User Queries│ │Inv Queries│ │Tx Queries│ │Demo Mode   │  │
+│  └────────────┘ └──────────┘ └──────────┘ └────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+                           │
+┌─────────────────────────────────────────────────────────────┐
+│                    EXTERNAL SERVICES                         │
+│  ┌──────────────┐ ┌─────────────┐ ┌─────────────────────┐  │
+│  │  PostgreSQL  │ │ Excel File  │ │  Environment Vars   │  │
+│  │  (Supabase)  │ │ (Demo Mode) │ │  (.env / dotenvy)   │  │
+│  └──────────────┘ └─────────────┘ └─────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+
+1.3 DATA MODELS
+----------------
+
+struct User {
+    id: i32,
+    username: String,
+    display_name: String,
+    password_hash: String,
+    role: UserRole,  // Admin, Coordinator, Viewer
+    is_active: bool,
+    created_at: DateTime,
+    last_login: Option<DateTime>,
+}
+
+struct Inventory {
+    id: i32,
+    item_number: Option<String>,
+    sku: String,
+    collection: Option<String>,
+    gts_description: Option<String>,
+    new_bin: Option<String>,
+    qty: i32,
+    overflow_rack: bool,
+    order_number: Option<String>,
+    notes: Option<String>,
+    low_stock_threshold: i32,
+    created_at: DateTime,
+    updated_at: DateTime,
+}
+
+struct Transaction {
+    id: i32,
+    inventory_id: Option<i32>,
+    sku: Option<String>,
+    gts_description: Option<String>,
+    action: TransactionAction,  // CheckIn, CheckOut, Adjustment
+    qty_before: Option<i32>,
+    qty_change: i32,
+    qty_after: Option<i32>,
+    performed_by: Option<i32>,
+    username: Option<String>,
+    reason: Option<String>,
+    created_at: DateTime,
+}
+
+1.4 GUI DESIGN SPECIFICATIONS
+-------------------------------
+
+Color Palette (from original theme.py):
+- BG_DARK:      #1B2A3B (main background)
+- BG_MID:       #22364A (secondary background)
+- BG_PANEL:     #2C3E50 (panel/surface)
+- ACCENT:       #2980B9 (primary action)
+- ACCENT_HOVER: #3498DB (hover state)
+- GREEN:        #27AE60 (success/in-stock)
+- AMBER:        #F39C12 (warning/low-stock)
+- RED:          #E74C3C (danger/out-of-stock)
+- TEXT_PRIMARY: #ECF0F1 (main text)
+- TEXT_MUTED:   #95A5A6 (secondary text)
+- WHITE:        #FFFFFF
+
+Layout Structure:
+- Main Window: 1280x800 (min 1100x700)
+- Sidebar: 200px fixed width, left-aligned
+- Content Area: Remaining width, fill available
+- Navigation: 4 main items + conditional Admin item
+- Views: Switch content area based on active nav
+
+1.5 PERFORMANCE REQUIREMENTS
+------------------------------
+
+- Dashboard refresh: < 500ms
+- Inventory initial load: < 300ms (paginated)
+- Search response: < 200ms (debounced)
+- Transaction commit: < 1s
+- Memory usage: < 100MB
+- Binary size: < 30MB (release, stripped)
+
+1.6 ERROR HANDLING STRATEGY
+-----------------------------
+
+Custom Error Types:
+- AppError (enum wrapping all error variants)
+  - DatabaseError
+  - AuthError
+  - ValidationError
+  - NetworkError
+  - IoError
+  - DemoModeError
+
+User-Facing Messages:
+- All errors translated to human-readable strings
+- Technical details logged, not displayed
+- Retry mechanisms where applicable
+
+================================================================================
+SECTION 2: DEVELOPMENT ROADMAP
+================================================================================
+
+PHASE 1: FOUNDATION (Day 1)
+-----------------------------
+Duration: 4-6 hours
+Goal: Compilable project with working database layer
+
+Tasks:
+1.1 Initialize Cargo project
+    - Create project structure
+    - Configure Cargo.toml with dependencies
+    - Set up .gitignore for Rust
+
+1.2 Define data models
+    - User, Inventory, Transaction structs
+    - UserRole and TransactionAction enums
+    - sqlx::FromRow implementations
+    - serde Serialize/Deserialize
+
+1.3 Set up database layer
+    - sqlx::PgPool connection pool
+    - All queries from connection.py ported
+    - Demo mode with calamine Excel reader
+    - Environment configuration (dotenvy)
+
+1.4 Error handling
+    - AppError enum definition
+    - From implementations for common errors
+    - User-friendly error messages
+
+1.5 Theme constants
+    - Port all color constants
+    - Helper functions for common UI patterns
+
+Deliverables:
+- Project compiles without warnings
+- Database queries return correct data
+- Demo mode loads Excel file
+- All error types defined
+
+PHASE 2: AUTHENTICATION & SHELL (Day 2)
+-----------------------------------------
+Duration: 5-7 hours
+Goal: Working login and main application navigation
+
+Tasks:
+2.1 Login view
+    - Username/password input fields
+    - bcrypt password verification
+    - Demo mode bypass button
+    - First-run admin seeding
+    - Error display
+    - Enter key submission
+    - Show/hide password toggle (NEW)
+
+2.2 Main app shell
+    - Sidebar with navigation buttons
+    - Role-based Admin button visibility
+    - User info display
+    - Logout functionality
+    - View switching mechanism
+    - Active button highlighting
+
+2.3 State management
+    - App state struct (current view, user, loading)
+    - View enum for navigation
+    - Permission checking helpers
+
+2.4 Theme application
+    - Consistent styling across all components
+    - Dark mode by default
+    - Font sizing and spacing
+
+Deliverables:
+- Login works with real credentials
+- Demo mode bypasses authentication
+- Navigation between views functional
+- Sidebar matches original styling
+- Logout returns to login
+
+PHASE 3: CORE VIEWS (Day 3)
+-----------------------------
+Duration: 7-9 hours
+Goal: Dashboard, Inventory, and Transaction views complete
+
+Tasks:
+3.1 Dashboard view
+    - 5 KPI cards in grid layout
+    - Color-coded cards (matching original)
+    - Low-stock alerts panel (scrollable)
+    - Out-of-stock panel (scrollable)
+    - Refresh button
+    - Auto-refresh toggle (NEW - 30s interval)
+    - Loading state indicator (NEW)
+    - Error handling display
+
+3.2 Inventory view
+    - Searchable table with all columns
+    - Filter controls (search, collection, status)
+    - Debounced live search (NEW - 300ms)
+    - Column sorting (click headers)
+    - Pagination (NEW - 200 items per page)
+    - Status-based row coloring
+    - Item count display
+    - Edit dialog (admin/coordinator only):
+      * Editable fields form
+      * Validation
+      * Save/cancel
+    - Virtual scrolling for performance
+
+3.3 Transaction view
+    - Two-column layout
+    - SKU/item number lookup
+    - Item detail display
+    - Action selector (Check In/Out/Adjustment)
+    - Quantity input with real-time validation (NEW)
+    - Reason/notes field
+    - Live quantity preview
+    - Commit button with validation
+    - Transaction logging to database
+    - Success/error feedback
+    - Clear/reset functionality
+    - Keyboard shortcut Ctrl+Enter (NEW)
+
+Deliverables:
+- Dashboard shows accurate KPIs and alerts
+- Inventory search/filter/sort/pagination works
+- Inventory editing saves to database
+- Transaction workflow completes successfully
+- Audit log entries created correctly
+- All loading states implemented
+
+PHASE 4: REMAINING VIEWS & POLISH (Day 4)
+-------------------------------------------
+Duration: 5-7 hours
+Goal: History, Admin views, and UX polish
+
+Tasks:
+4.1 History view
+    - Transaction log table
+    - Filter controls (search, action, user)
+    - Pagination (NEW - 100 items per page)
+    - Timestamp formatting
+    - Action-based row coloring
+    - Record count display
+    - Refresh functionality
+
+4.2 Admin view
+    - User creation form
+    - Password validation (min 6 chars)
+    - bcrypt hashing on creation
+    - User management table
+    - Activate/deactivate toggle
+    - Self-deactivation prevention
+    - Success/error messaging
+    - Horizontal scrollbar (NEW)
+
+4.3 UX Polish
+    - Loading spinners for all async operations
+    - Keyboard shortcuts throughout
+    - Copy-to-clipboard on table selection (NEW)
+    - Responsive layout adjustments
+    - Window size constraints
+    - Consistent error messaging
+    - Smooth transitions between views
+
+4.4 Performance Optimization
+    - Query optimization
+    - Connection pool tuning
+    - Cache frequently accessed data
+    - Memory profiling
+
+Deliverables:
+- History view filters and displays correctly
+- Admin view manages users properly
+- All views handle errors gracefully
+- UI matches original styling closely
+- Performance meets requirements
+
+PHASE 5: PACKAGING & DISTRIBUTION (Day 5)
+-------------------------------------------
+Duration: 3-5 hours
+Goal: Release-ready binary with documentation
+
+Tasks:
+5.1 Build configuration
+    - Release profile optimization
+    - Strip debug symbols
+    - Configure binary name
+    - LTO enabled
+
+5.2 Distribution package
+    - Build script (build.bat equivalent)
+    - .env.example included
+    - README for Rust version
+    - Setup instructions
+
+5.3 Final testing
+    - All features tested
+    - Error handling verified
+    - Performance benchmarks
+    - Memory usage checked
+    - Binary size verified
+
+5.4 Documentation
+    - User guide
+    - Developer notes
+    - Deployment instructions
+    - Troubleshooting guide
+
+Deliverables:
+- Optimized release binary
+- Complete distribution package
+- All tests passing
+- Documentation complete
+
+================================================================================
+SECTION 3: BEST ORDER OF OPERATION
+================================================================================
+
+CRITICAL PATH (Must be done in this order):
+1. Project initialization and dependencies
+2. Data models and error types
+3. Database connection pool setup
+4. Core database queries (auth, inventory, transactions)
+5. Theme constants and helpers
+6. Login view and authentication flow
+7. Main app shell and navigation
+8. Dashboard view
+9. Inventory view
+10. Transaction view
+11. History view
+12. Admin view
+13. UX polish and error handling
+14. Performance optimization
+15. Packaging and documentation
+
+PARALLEL OPPORTUNITIES (Can be done simultaneously):
+- Data models + Database queries (once models defined)
+- Theme constants + Login view (independent)
+- Inventory view + Transaction view (independent after shell)
+- History view + Admin view (independent after shell)
+- Documentation + Final testing (parallel with polish)
+
+DEPENDENCY CHAIN:
+Database Layer → Auth Flow → App Shell → All Views → Polish → Package
+
+RISK MITIGATION ORDER:
+1. Verify database connectivity first (highest risk)
+2. Verify egui table rendering second (GUI risk)
+3. Verify bcrypt compatibility third (auth risk)
+4. Verify Excel demo mode fourth (fallback risk)
+
+================================================================================
+END OF DESIGN DOCUMENT
+================================================================================

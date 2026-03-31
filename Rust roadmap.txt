@@ -1,0 +1,358 @@
+================================================================================
+          RUST CONVERSION ROADMAP
+          NYC Showroom Inventory Tracker
+          AI-Assisted Development Plan
+          Date: March 31, 2026
+================================================================================
+
+ESTIMATED TIMELINE
+------------------
+Total Duration: 3-5 days (with active user feedback loop)
+
+This estimate assumes:
+- User can compile and test code locally
+- User provides feedback within 1-2 hours per iteration
+- I generate code in parallel where possible
+- No major architectural pivots mid-development
+
+Breakdown by phase:
+  Day 1: Project setup, dependencies, data models, database layer
+  Day 2: Authentication, login screen, main application shell
+  Day 3: Dashboard, Inventory, and Transaction views
+  Day 4: History, Admin views, polish, and packaging
+  Day 5: Buffer for bug fixes, testing, and refinements
+
+If feedback loops are slower (4-8 hours per iteration): 5-8 days
+If user cannot test locally and relies on me to reason through issues: 7-10 days
+
+================================================================================
+
+DETAILED ROADMAP
+-----------------
+
+PHASE 1: Foundation (Day 1 - Morning)
+--------------------------------------
+Duration: 3-4 hours
+Iterations: 2-3
+
+1.1 Project Initialization
+   - Create Cargo project structure
+   - Add dependencies to Cargo.toml:
+     * eframe + egui (GUI framework)
+     * sqlx + tokio (async database)
+     * bcrypt (password hashing)
+     * dotenvy (environment config)
+     * calamine (Excel reading for demo mode)
+     * chrono (date/time handling)
+     * serde (serialization)
+   - Set up project structure:
+     ```
+     src/
+     ├── main.rs           # Entry point
+     ├── app.rs            # Main application shell
+     ├── theme.rs          # Theme constants and helpers
+     ├── db/
+     │   ├── mod.rs        # Database module
+     │   ├── connection.rs # Connection pool and queries
+     │   ├── models.rs     # Data structs
+     │   └── demo.rs       # Demo mode (Excel fallback)
+     └── views/
+         ├── mod.rs
+         ├── login.rs
+         ├── dashboard.rs
+         ├── inventory.rs
+         ├── transaction.rs
+         ├── history.rs
+         └── admin.rs
+     ```
+
+1.2 Data Models
+   - Define structs: User, Inventory, Transaction
+   - Implement sqlx::FromRow for database mapping
+   - Add validation and helper methods
+   - Define custom error types
+
+1.3 Database Layer
+   - Set up connection pool (sqlx::PgPool)
+   - Port all queries from database/connection.py:
+     * Authentication queries (get_user_by_username, update_last_login, etc.)
+     * Inventory queries (get_inventory, get_kpis, update_inventory_fields, etc.)
+     * Transaction queries (log_transaction, get_transactions, etc.)
+   - Implement demo mode toggle
+   - Port demo_data.py functionality using calamine
+
+1.4 Deliverables for Testing:
+   - Project compiles
+   - Database connection works
+   - All queries return correct data
+   - Demo mode loads Excel file
+
+PHASE 2: Authentication & Shell (Day 1 - Afternoon to Day 2 - Morning)
+-----------------------------------------------------------------------
+Duration: 4-5 hours
+Iterations: 3-4
+
+2.1 Login View
+   - Create login screen with egui
+   - Username/password input fields
+   - bcrypt password verification
+   - Demo mode button
+   - First-run admin account seeding
+   - Error message display
+   - Keyboard navigation (Enter to submit)
+
+2.2 Main Application Shell
+   - Main window with sidebar navigation
+   - Port theme constants from theme.py
+   - Sidebar with nav buttons (Dashboard, Inventory, Check In/Out, History, Admin)
+   - Conditional Admin button (role-based)
+   - User info display in sidebar
+   - Logout button
+   - View switching mechanism
+   - Active button highlighting
+
+2.3 Theme System
+   - Recreate color palette
+   - Consistent styling helpers
+   - Dark mode by default
+   - Font sizing and spacing
+
+2.4 Deliverables for Testing:
+   - Login works with real credentials
+   - Demo mode bypasses login
+   - Navigation between views works
+   - Sidebar styling matches original
+   - Logout returns to login screen
+
+PHASE 3: Core Views (Day 2 - Afternoon to Day 3)
+--------------------------------------------------
+Duration: 6-8 hours
+Iterations: 4-5
+
+3.1 Dashboard View
+   - KPI card grid (5 cards: Total, In Stock, Low Stock, OOS, Overflow)
+   - Color-coded cards matching original
+   - Low-stock alerts panel (scrollable list)
+   - Out-of-stock panel (scrollable list)
+   - Refresh button
+   - Error handling for database failures
+
+3.2 Inventory View
+   - Searchable table with columns matching original
+   - Filter controls (search text, collection dropdown, status dropdown)
+   - Column sorting (click headers)
+   - Status-based row coloring (OOS=red, low=amber, good=green)
+   - Item count display
+   - Edit dialog for admin/coordinator roles:
+     * Editable fields: bin, qty, overflow, order#, notes, threshold
+     * Save/cancel buttons
+     * Validation
+   - Virtualization for 2,730+ items (egui's built-in support)
+
+3.3 Transaction View
+   - Two-column layout (item lookup + transaction form)
+   - SKU/item number search
+   - Item detail display card
+   - Action selector (Check In / Check Out / Adjustment)
+   - Quantity input
+   - Reason/notes field
+   - Live preview of quantity change
+   - Commit button with validation
+   - Transaction logging to database
+   - Success/error feedback
+   - Clear/reset functionality
+
+3.4 Deliverables for Testing:
+   - Dashboard shows correct KPIs and alerts
+   - Inventory search/filter/sort works
+   - Inventory editing saves to database
+   - Transaction workflow completes successfully
+   - Audit log entries created correctly
+
+PHASE 4: Remaining Views & Polish (Day 4)
+-------------------------------------------
+Duration: 5-6 hours
+Iterations: 3-4
+
+4.1 History View
+   - Transaction log table
+   - Filter controls (search, action type, user)
+   - Timestamp formatting
+   - Action-based row coloring (in=green, out=red, adj=amber)
+   - Record count display
+   - Refresh functionality
+
+4.2 Admin View
+   - User creation form (display name, username, password, role)
+   - Password validation (min 6 characters)
+   - bcrypt hashing on creation
+   - User management table
+   - Activate/deactivate toggle
+   - Self-deactivation prevention
+   - Success/error messaging
+
+4.3 Polish & Refinements
+   - Keyboard shortcuts
+   - Loading states for database operations
+   - Error boundary handling
+   - Consistent spacing and padding
+   - Window size constraints
+   - Responsive layout adjustments
+
+4.4 Deliverables for Testing:
+   - History view filters and displays correctly
+   - Admin view manages users properly
+   - All views handle errors gracefully
+   - UI matches original styling closely
+
+PHASE 5: Packaging & Documentation (Day 5)
+--------------------------------------------
+Duration: 3-4 hours
+Iterations: 1-2
+
+5.1 Build Configuration
+   - Optimize release build
+   - Strip debug symbols
+   - Configure binary name
+   - Cross-compilation setup (if needed)
+
+5.2 Distribution
+   - Create build script (equivalent to build.bat)
+   - Package .env.example
+   - Create README for Rust version
+   - Document dependencies and setup
+
+5.3 Final Testing Checklist
+   - [ ] Login with real credentials
+   - [ ] Demo mode works
+   - [ ] Dashboard KPIs accurate
+   - [ ] Inventory search/filter/sort
+   - [ ] Inventory editing
+   - [ ] Check in/out workflow
+   - [ ] Transaction history
+   - [ ] Admin user management
+   - [ ] Logout and re-login
+   - [ ] Error handling throughout
+   - [ ] Window resizing
+   - [ ] Release binary size acceptable
+
+================================================================================
+
+MY APPROACH & METHODOLOGY
+---------------------------
+
+Parallel Development Strategy:
+  I will generate code in this order for maximum efficiency:
+
+  1. Data models + database layer (no GUI dependencies)
+  2. Theme constants + utility functions (no GUI dependencies)
+  3. Login view (can test independently)
+  4. Main app shell (wires everything together)
+  5. All views in parallel (Dashboard, Inventory, Transaction, History, Admin)
+
+Iteration Pattern:
+  Each phase follows this cycle:
+  1. I generate complete code for the phase
+  2. You compile and test locally
+  3. You report any errors or issues
+  4. I fix issues immediately
+  5. Repeat until phase passes
+
+Error Handling Strategy:
+  - I'll include detailed comments explaining Rust-specific patterns
+  - All database errors will have user-friendly messages
+  - Compile errors will be fixed in the next iteration
+  - I'll use `expect()` and `unwrap()` sparingly, preferring proper error handling
+
+Code Quality:
+  - Follow Rust idioms and conventions
+  - Use `cargo clippy` recommendations
+  - Consistent formatting with `cargo fmt`
+  - Comprehensive error types
+  - Clear variable and function names
+
+================================================================================
+
+RISKS & MITIGATION
+-------------------
+
+Risk 1: egui Table Widget Limitations
+  - Impact: Inventory/History views may look different
+  - Mitigation: Use egui_extras Table for advanced features
+  - Contingency: Custom table implementation if needed
+
+Risk 2: Async Database in GUI Context
+  - Impact: UI blocking during database operations
+  - Mitigation: Use tokio tasks with egui's async support
+  - Contingency: Synchronous pool for simplicity if async proves complex
+
+Risk 3: Excel Demo Mode Compatibility
+  - Impact: Demo mode may not parse all Excel features
+  - Mitigation: calamine handles most .xlsx features
+  - Contingency: Simplify demo data if edge cases arise
+
+Risk 4: Styling Differences
+  - Impact: UI may not match CustomTkinter exactly
+  - Mitigation: egui is flexible enough for close approximation
+  - Contingency: Accept minor visual differences
+
+================================================================================
+
+WHAT I NEED FROM YOU
+---------------------
+
+1. Ability to run Rust locally:
+   - Install Rust: https://rustup.rs/
+   - Install PostgreSQL client libraries (for sqlx)
+
+2. Active feedback loop:
+   - Test code within 1-2 hours of receiving it
+   - Provide exact error messages
+   - Describe any UI/behavior differences from original
+
+3. Environment access:
+   - .env file with DATABASE_URL (for testing)
+   - NYC_Showroom.xlsx (for demo mode testing)
+
+4. Decision points:
+   - Confirm egui as GUI framework (or suggest alternative)
+   - Confirm async vs sync database approach
+   - Approve visual styling as we progress
+
+================================================================================
+
+ALTERNATIVE TIMELINES
+----------------------
+
+Scenario A: Ideal (Active collaboration, 1-hour feedback loops)
+  → 3-4 days total
+
+Scenario B: Realistic (Moderate collaboration, 2-4 hour feedback loops)
+  → 4-5 days total
+
+Scenario C: Slow (Limited availability, 8+ hour feedback loops)
+  → 5-8 days total
+
+Scenario D: No local testing (I reason through issues blindly)
+  → 7-10 days (not recommended)
+
+================================================================================
+
+NEXT STEPS
+-----------
+
+If you want to proceed:
+1. Install Rust toolchain (rustup)
+2. Confirm you have PostgreSQL dev libraries installed
+3. Confirm egui is acceptable as GUI framework
+4. I'll begin with Phase 1 immediately
+
+The first deliverable will be a compilable project with:
+- All dependencies configured
+- Data models defined
+- Database connection working
+- All queries ported and tested
+
+================================================================================
+END OF ROADMAP
+================================================================================

@@ -1,0 +1,181 @@
+================================================================================
+          RUST REBUILT PROMPT
+          Team: Inventorix
+          Template: Goal / Output / Warning / Context
+================================================================================
+
+GOAL
+----
+Build a production-ready, native Windows desktop inventory management application
+in Rust for the NYC Showroom team. The application must replace an existing Python
+(CustomTkinter) application with improved performance, better UX, and a single
+compiled binary distribution.
+
+Specific objectives:
+1. Recreate all 6 screens (Login, Dashboard, Inventory, Check In/Out, History, Admin)
+   with feature parity to the original Python application
+2. Implement connection pooling for 3-5x faster database queries
+3. Add pagination to all table views (200 items for inventory, 100 for history)
+4. Implement debounced live search (300ms delay)
+5. Add auto-refresh toggle on dashboard (30-second interval)
+6. Include loading states for all async database operations
+7. Support role-based access (admin, coordinator, viewer)
+8. Maintain bcrypt password authentication
+9. Include demo mode fallback using Excel file (no database required)
+10. Produce a single .exe binary under 30MB
+
+OUTPUT
+------
+A complete Rust project with the following deliverables:
+
+1. Project Structure:
+   - Cargo.toml with all dependencies
+   - src/main.rs - Entry point
+   - src/app.rs - Main application shell and navigation
+   - src/theme.rs - Color constants and UI helpers
+   - src/db/mod.rs - Database module
+   - src/db/models.rs - Data structs (User, Inventory, Transaction)
+   - src/db/connection.rs - Connection pool and all SQL queries
+   - src/db/demo.rs - Demo mode (Excel fallback with calamine)
+   - src/views/mod.rs - View module
+   - src/views/login.rs - Login screen
+   - src/views/dashboard.rs - KPI dashboard with alerts
+   - src/views/inventory.rs - Searchable/filterable inventory table
+   - src/views/transaction.rs - Check in/out workflow
+   - src/views/history.rs - Transaction audit log
+   - src/views/admin.rs - User management
+   - src/error.rs - Custom error types
+
+2. Features Implemented:
+   - Login with bcrypt authentication and demo mode bypass
+   - Dashboard with 5 KPI cards, low-stock alerts, OOS alerts, auto-refresh
+   - Inventory browser with search, filters, sorting, pagination, inline editing
+   - Transaction screen with SKU lookup, check in/out/adjustment, audit logging
+   - History view with filtering by action, user, and search
+   - Admin panel with user creation, role assignment, activate/deactivate
+
+3. Performance Targets:
+   - Dashboard refresh: < 500ms
+   - Inventory initial load: < 300ms
+   - Search response: < 200ms
+   - Transaction commit: < 1s
+   - Memory usage: < 100MB
+   - Binary size: < 30MB (release, stripped)
+
+4. Distribution Package:
+   - Optimized release binary
+   - .env.example file
+   - README with setup instructions
+   - Build script (build.bat)
+
+WARNING
+-------
+Critical pitfalls to avoid:
+
+1. DO NOT use a new database connection per query - use sqlx::PgPool from the start
+2. DO NOT recreate widgets on every refresh - reuse state and update in place
+3. DO NOT load all 2,500+ inventory items at once - implement pagination
+4. DO NOT block the UI thread for database operations - use async/await properly
+5. DO NOT hardcode column definitions - make them data-driven for maintainability
+6. DO NOT ignore error handling - define comprehensive AppError enum early
+7. DO NOT skip the demo mode - it's critical for testing without database access
+8. DO NOT forget role-based permissions - admin button visibility, edit restrictions
+9. DO NOT use unwrap() or expect() in production code - proper error propagation
+10. DO NOT neglect keyboard shortcuts - they significantly improve UX for power users
+11. DO NOT forget password hashing - bcrypt is non-negotiable for security
+12. DO NOT skip loading indicators - users need feedback during async operations
+13. DO NOT implement sync database calls - egui requires non-blocking operations
+14. DO NOT forget horizontal scrollbars on tables - long text gets cut off
+15. DO NOT skip the first-run admin seeding - new installations need a default admin
+
+Technical warnings:
+- egui tables have different APIs than Tkinter Treeviews - expect learning curve
+- sqlx requires compile-time query checking - queries must be valid at build time
+- Async runtime (tokio) must be properly integrated with egui's event loop
+- Excel parsing with calamine may not support all .xlsx features - test thoroughly
+- Windows credential storage should be considered for production deployments
+
+CONTEXT
+-------
+Project Background:
+- This is Solution 04 of 6 parallel solutions for inventory management
+- Current system uses 3 disconnected tools causing information gaps
+- Target: 30% time reduction, 50% error reduction within 60 days
+- Implementation order: 02 → 01 → 03 → 04 → 05 → 06
+
+Current Application (Python):
+- 2,300 lines of Python across 12 files
+- CustomTkinter GUI with dark theme
+- PostgreSQL database hosted on Supabase
+- 2,494 inventory items currently seeded
+- Roles: admin (full access), coordinator (edit access), viewer (read-only)
+- Features: Login, Dashboard, Inventory, Check In/Out, History, Admin
+
+Database Schema:
+- 3 tables: users, inventory, transactions
+- 1 trigger: set_updated_at() on inventory updates
+- 7 indexes for query performance
+- All queries parameterized (no SQL injection)
+
+Known Issues in Current Build:
+- Connection-per-query pattern (200-500ms latency per query)
+- Widget destroy/recreate on every refresh (visible flicker)
+- No pagination (full table loads of 2,500+ items)
+- No debounced search (manual trigger only)
+- No auto-refresh on dashboard
+- No loading indicators
+- Dead code and unused imports present
+- Inconsistent module exports
+
+Technology Stack (Rust):
+- GUI: egui + eframe (immediate mode, native, cross-platform)
+- Database: sqlx + tokio-postgres (async, compile-time checked)
+- Auth: bcrypt crate (password hashing)
+- Excel: calamine crate (demo mode fallback)
+- Config: dotenvy crate (environment variables)
+- Runtime: tokio (async execution)
+- Serialization: serde (data conversion)
+- Dates: chrono (timestamp handling)
+
+Team Information:
+- Development Team: Inventorix
+- Expertise: Senior Rust developers
+- Project Type: Medium-sized company inventory system
+- Users: Coordinators, reps, and management team
+
+Design Specifications:
+- Window: 1280x800 (minimum 1100x700)
+- Sidebar: 200px fixed width, left-aligned
+- Color palette: Dark theme (#1B2A3B background, #2980B9 accent)
+- Navigation: 4 main items + conditional Admin item
+- All views share consistent styling and error handling
+
+Performance Requirements:
+- Connection pooling mandatory (sqlx::PgPool)
+- Pagination on all table views
+- Debounced search (300ms)
+- Async database operations
+- Local caching where beneficial
+- Memory efficient (no full dataset loads)
+
+UX Requirements:
+- Loading spinners during database operations
+- Auto-refresh toggle on dashboard
+- Keyboard shortcuts throughout
+- Copy-to-clipboard on table selection
+- Show/hide password toggle on login
+- Real-time quantity validation
+- Horizontal scrollbars on all tables
+- Responsive layout adjustments
+
+Security Requirements:
+- bcrypt password hashing
+- Parameterized SQL queries
+- Role-based access control
+- Session management
+- Audit logging for all transactions
+- Rate limiting on login attempts (future)
+
+================================================================================
+END OF PROMPT
+================================================================================
