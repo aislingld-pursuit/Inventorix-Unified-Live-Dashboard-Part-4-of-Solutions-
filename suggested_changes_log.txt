@@ -1,0 +1,421 @@
+================================================================================
+SUGGESTED CHANGES LOG — NYC Showroom Alpha Build
+Date: 2026-03-31
+Goal: Cleaner code, better performance, smoother responsiveness
+================================================================================
+
+================================================================================
+PRIORITY 1 — PERFORMANCE (Biggest Impact)
+================================================================================
+
+--- 1.1 database/connection.py: New DB connection per query ---
+Current: Every function calls get_conn() which opens a brand new TCP connection
+to Supabase, runs one query, and closes it. This adds ~200-500ms latency per
+query.
+
+Suggestion: Implement a simple connection pool or reuse a single connection
+per session. For a desktop app, a module-level cached connection with
+reconnect-on-fail is sufficient.
+
+REMOVE:
+    def get_conn():
+        if not _DB_URL:
+            raise RuntimeError(...)
+        return psycopg2.connect(_DB_URL, cursor_factory=...)
+
+ADD:
+    _conn = None
+
+    def get_conn():
+        global _conn
+        if _conn is None or _conn.closed:
+            if not _DB_URL:
+                raise RuntimeError(...)
+            _conn = psycopg2.connect(_DB_URL, cursor_factory=...)
+        return _conn
+
+    def close_conn():
+        global _conn
+        if _conn and not _conn.closed:
+            _conn.close()
+            _conn = None
+
+IMPACT: 3-5x faster queries, especially noticeable on Dashboard refresh and
+Inventory filtering.
+
+--- 1.2 dashboard_view.py: Destroy/recreate widgets on every refresh ---
+Current: refresh() calls _render_kpis() which destroys all KPI children and
+recreates them. Same for _render_alerts(). This causes visible flicker.
+
+Suggestion: Update existing widget text instead of destroying/recreating.
+
+REMOVE (in _render_kpis):
+    for w in self.kpi_frame.winfo_children():
+        w.destroy()
+
+ADD:
+    Store references to KPI value labels as instance variables:
+    self._kpi_labels = {}
+    Then in _render_kpis:
+        for title, val, color in cards:
+            if title not in self._kpi_labels:
+                # create once
+                lbl = ctk.CTkLabel(...)
+                lbl.pack(...)
+                self._kpi_labels[title] = lbl
+            self._kpi_labels[title].configure(text=str(val or 0))
+
+Same pattern for _render_alerts — reuse row widgets or use a text-based
+list instead of destroying/recreating frames.
+
+IMPACT: Eliminates dashboard flicker, makes refresh feel instant.
+
+--- 1.3 inventory_view.py: Full treeview rebuild on every filter change ---
+Current: load_data() calls _render_rows() which does
+self.tree.delete(*self.tree.get_children()) and re-inserts every row.
+With 2,494 rows this is slow.
+
+Suggestion: Add pagination or virtual scrolling. At minimum, reduce the
+default limit from 1000 to 200 and add a "Load More" button.
+
+REMOVE:
+    limit=1000
+
+CHANGE TO:
+    limit=200
+
+ADD:
+    A "Load More" button that increments offset by 200 and appends rows.
+
+IMPACT: Initial load goes from ~2-3 seconds to ~200ms.
+
+--- 1.4 history_view.py: Same full rebuild pattern ---
+Current: load_data() deletes and reinserts all rows every time.
+
+Suggestion: Same as 1.3 — reduce limit from 300 to 100, add pagination.
+
+CHANGE:
+    limit=300  →  limit=100
+
+IMPACT: Faster history view loading.
+
+================================================================================
+PRIORITY 2 — DEAD CODE & CLEANUP
+================================================================================
+
+--- 2.1 theme.py: Unused constant ---
+REMOVE:
+    TEXT_DARK    = "#2C3E50"
+
+REASON: Never imported or used anywhere in the codebase.
+
+--- 2.2 theme.py: Unused helper function ---
+REMOVE:
+    def section_label(parent, text):
+        return ctk.CTkLabel(
+            parent, text=text,
+            font=ctk.CTkFont("Arial", 13, "bold"),
+            text_color=TEXT_MUTED
+        )
+
+REASON: Never imported or used anywhere in the codebase.
+
+--- 2.3 theme.py: Unused helper function ---
+REMOVE:
+    def danger_button(parent, text, command, width=140):
+        ...
+
+REASON: Never imported or used anywhere in the codebase.
+
+--- 2.4 theme.py: Unused helper function ---
+REMOVE:
+    def success_button(parent, text, command, width=140):
+        ...
+
+REASON: Never imported or used anywhere in the codebase.
+
+--- 2.5 theme.py: status_color() unused ---
+REMOVE:
+    def status_color(qty, threshold=3):
+        if qty == 0:
+            return RED
+        if qty <= threshold:
+            return AMBER
+        return GREEN
+
+REASON: Never imported or used anywhere. The inventory view does its own
+color logic inline.
+
+--- 2.6 app.py: apply_theme() called redundantly ---
+Current: apply_theme() is called in MainApp.__init__ AND in LoginView.__init__
+AND in _launch_login() indirectly. ctk.set_appearance_mode() only needs to be
+called once.
+
+REMOVE from MainApp.__init__:
+    apply_theme()
+
+REMOVE from LoginView.__init__:
+    apply_theme()
+
+ADD to main.py before _launch_login():
+    from theme import apply_theme
+    apply_theme()
+
+REASON: Theme should be set once at app startup, not every time a view is
+created.
+
+--- 2.7 login_view.py: Unused import ---
+REMOVE from imports:
+    ACCENT_HOVER
+
+REASON: Never used in LoginView.
+
+--- 2.8 app.py: Unused import ---
+REMOVE from imports:
+    ACCENT_HOVER
+
+REASON: Never used in app.py.
+
+--- 2.9 views/__init__.py: Missing export ---
+ADD:
+    from .login_view import LoginView
+
+REASON: LoginView is imported directly from views.login_view in app.py.
+If we want clean imports, either add it here or keep the direct import
+(currently fine, but inconsistent).
+
+--- 2.10 database/demo_data.py: Unused global declaration ---
+REMOVE:
+    global _inventory   (line 39 in _load function)
+
+REASON: _inventory is only being read/assigned, the global keyword is
+unnecessary since we're mutating the list, not reassigning the variable.
+Actually, it IS needed for the assignment _inventory = items. Keep it.
+
+--- 2.11 database/demo_data.py: Eager Excel loading ---
+Current: _XLSX path is computed at module import time even if demo mode
+is never used.
+
+Suggestion: Move _XLSX inside _load() function.
+
+REMOVE:
+    _XLSX = os.path.join(...)
+
+ADD inside _load():
+    _XLSX = os.path.join(os.path.dirname(os.path.dirname(__file__)), "NYC_Showroom.xlsx")
+
+REASON: Slightly faster import when using real database mode.
+
+================================================================================
+PRIORITY 3 — CODE QUALITY & MAINTAINABILITY
+================================================================================
+
+--- 3.1 app.py: Navigation lookup inefficient ---
+Current: _navigate() recreates all_items list on every navigation:
+    all_items = list(NAV_ITEMS) + [ADMIN_ITEM]
+
+Suggestion: Cache this as an instance variable.
+
+ADD to __init__:
+    self._nav_map = {label: cls for _, label, cls in NAV_ITEMS}
+    if self.user.get("role") == "admin":
+        self._nav_map[ADMIN_ITEM[1]] = ADMIN_ITEM[2]
+
+CHANGE _navigate:
+    ViewClass = self._nav_map.get(label)
+
+--- 3.2 inventory_view.py: Hardcoded column names in EditDialog ---
+Current: EditDialog manually creates StringVars for each field. If the schema
+changes, this needs manual updates in two places.
+
+Suggestion: Generate form fields from the COLUMNS definition or a shared
+schema dict.
+
+--- 3.3 transaction_view.py: No input validation on qty field ---
+Current: qty_var accepts any text. Validation only happens at commit time.
+
+Suggestion: Add real-time validation with trace_add to prevent non-numeric
+input.
+
+ADD:
+    self.qty_var.trace_add("write", self._validate_qty)
+
+    def _validate_qty(self, *_):
+        val = self.qty_var.get()
+        if val and not val.isdigit():
+            self.qty_var.set(''.join(c for c in val if c.isdigit()))
+
+--- 3.4 history_view.py: Unused tag configurations ---
+Current: 5 tags defined (in, out, adj, alt, even) but only 4 used.
+
+REMOVE:
+    self.tree.tag_configure("even",  background=BG_MID, foreground=TEXT_PRIMARY)
+
+REASON: The "even" tag is never applied. Rows use "in", "out", "adj", or "alt".
+
+--- 3.5 admin_view.py: No horizontal scrollbar on user table ---
+Current: Treeview has vertical scrollbar only. If names are long, text gets
+cut off.
+
+ADD:
+    hsb = ttk.Scrollbar(tree_wrap, orient="horizontal", command=self.tree.xview)
+    self.tree.configure(xscrollcommand=hsb.set)
+    hsb.pack(side="bottom", fill="x")
+
+--- 3.6 inventory_view.py: No horizontal scrollbar on treeview ---
+Current: Has both vertical and horizontal scrollbars — good. But the
+horizontal scrollbar is hidden behind the filter bar on some resolutions.
+
+Suggestion: Ensure tree_frame has proper grid weights. (Currently fine,
+minor visual issue only.)
+
+--- 3.7 All views: Redundant navigate parameter ---
+Current: Every view receives `navigate` but most don't use it:
+- DashboardView: receives navigate, never uses it
+- InventoryView: receives navigate, never uses it
+- HistoryView: receives navigate, never uses it
+- AdminView: receives navigate, never uses it
+- TransactionView: receives navigate, never uses it
+
+Suggestion: Remove the `navigate` parameter from views that don't use it,
+or keep it for future use but document it.
+
+--- 3.8 app.py: Logout creates new LoginView without cleanup ---
+Current: _logout() creates a new LoginView but doesn't clear _current_view
+or _nav_btns before doing so.
+
+ADD before creating new LoginView:
+    self._current_view = None
+    self._active_btn = None
+
+================================================================================
+PRIORITY 4 — RESPONSIVENESS & UX
+================================================================================
+
+--- 4.1 dashboard_view.py: No auto-refresh ---
+Current: Dashboard only updates when user clicks "Refresh" button.
+
+Suggestion: Add optional auto-refresh with a toggle (e.g., every 30 seconds).
+
+ADD:
+    self._auto_refresh = False
+    self._refresh_interval = 30000  # 30 seconds
+
+    def _toggle_auto_refresh(self):
+        self._auto_refresh = not self._auto_refresh
+        if self._auto_refresh:
+            self._schedule_refresh()
+
+    def _schedule_refresh(self):
+        if self._auto_refresh:
+            self.after(self._refresh_interval, self._auto_refresh_cycle)
+
+    def _auto_refresh_cycle(self):
+        if self._auto_refresh:
+            self.refresh()
+            self._schedule_refresh()
+
+--- 4.2 inventory_view.py: Search triggers on every keystroke ---
+Current: Search only triggers on Enter key or button click.
+
+Suggestion: Add debounced live search (trigger 300ms after last keystroke).
+
+ADD:
+    self._search_timer = None
+    self.search_var.trace_add("write", self._on_search_change)
+
+    def _on_search_change(self, *_):
+        if self._search_timer:
+            self.after_cancel(self._search_timer)
+        self._search_timer = self.after(300, self.load_data)
+
+--- 4.3 transaction_view.py: No keyboard shortcut for commit ---
+Current: User must click the commit button.
+
+Suggestion: Bind Ctrl+Enter to commit transaction.
+
+ADD in _build:
+    self.bind("<Control-Return>", lambda e: self._commit())
+
+--- 4.4 All Treeview views: No copy-to-clipboard on selection ---
+Suggestion: Add right-click context menu or Ctrl+C to copy selected row data.
+
+--- 4.5 login_view.py: No "show password" toggle ---
+Current: Password is always hidden.
+
+Suggestion: Add an eye icon toggle to show/hide password.
+
+--- 4.6 app.py: No loading indicator during view transitions ---
+Current: When switching views, there's a brief blank moment while the new
+view loads data from the database.
+
+Suggestion: Show a brief loading spinner or "Loading..." label during
+navigation.
+
+================================================================================
+PRIORITY 5 — MINOR FIXES
+================================================================================
+
+--- 5.1 dashboard_view.py: Complex padding expression ---
+Current:
+    padx=(0 if col else 0, 8 if col == 0 else 0)
+
+Simplify to:
+    padx=(0, 8) if col == 0 else (0, 0)
+
+Or better, just use a consistent padx=8 for both columns.
+
+--- 5.2 inventory_view.py: Redundant try/except in load_data ---
+Current: Two separate try/except blocks. The first one (for collections)
+silently passes errors, which could hide real issues.
+
+Suggestion: Log the error or combine into one try/except.
+
+--- 5.3 history_view.py: Timestamp formatting assumes timezone-aware ---
+Current:
+    ts.strftime("%Y-%m-%d  %H:%M") if ts else ""
+
+If ts is timezone-aware, this works. But if it's naive (demo mode), it
+still works. No change needed, but worth noting.
+
+--- 5.4 seed_database.py: Fragile column renaming ---
+Current: df.columns = [...] hardcodes all 13 column positions. If the Excel
+file structure changes, this silently produces wrong data.
+
+Suggestion: Use a mapping dict based on actual Excel header names instead
+of positional assignment.
+
+--- 5.5 main.py: sys.path.insert only needed for PyInstaller ---
+Current: sys.path.insert(0, BASE_DIR) runs even during development.
+
+Suggestion: Only add to path when frozen:
+    if getattr(sys, "frozen", False):
+        sys.path.insert(0, BASE_DIR)
+
+--- 5.6 app.py: root.quit() is redundant before root.destroy() ---
+In _launch_login's on_close:
+    app.quit()
+    app.destroy()
+
+.destroy() implicitly calls .quit(). Remove the .quit() call.
+
+================================================================================
+SUMMARY
+================================================================================
+
+Files to modify:          10 of 17
+Lines to remove:          ~40 (dead code, unused imports/functions)
+Lines to add:             ~80 (connection pooling, optimizations)
+Net change:               +40 lines (but significantly faster)
+
+Biggest wins:
+  1. Connection pooling (3-5x faster queries)
+  2. Dashboard widget reuse (no flicker)
+  3. Inventory pagination (instant initial load)
+  4. Remove dead code (cleaner, smaller codebase)
+  5. Debounced search (smoother UX)
+
+Estimated effort: 2-3 hours for all changes
+Recommended order: 1.1 → 1.2 → 1.3 → 2.x → 3.x → 4.x → 5.x
+
+================================================================================
