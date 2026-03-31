@@ -77,7 +77,15 @@ class LoginView(ctk.CTkToplevel):
             form, text="SIGN IN", command=self._login,
             height=42, fg_color=ACCENT, hover_color=ACCENT_HOVER,
             font=ctk.CTkFont("Arial", 13, "bold"), corner_radius=6
-        ).pack(fill="x", padx=24, pady=(12, 24))
+        ).pack(fill="x", padx=24, pady=(12, 8))
+
+        ctk.CTkButton(
+            form, text="▶  Demo Mode (No Login Required)",
+            command=self._demo_login,
+            height=36, fg_color="#2D4A2D", hover_color="#3A5E3A",
+            font=ctk.CTkFont("Arial", 11), corner_radius=6,
+            text_color="#7EC87E"
+        ).pack(fill="x", padx=24, pady=(0, 24))
 
         self.password_entry.bind("<Return>", lambda e: self._login())
         self.username_entry.bind("<Return>", lambda e: self.password_entry.focus())
@@ -108,6 +116,17 @@ class LoginView(ctk.CTkToplevel):
             )
         except Exception:
             pass
+
+    def _demo_login(self):
+        db.set_demo_mode(True)
+        demo_user = {
+            "id": 0,
+            "username": "demo",
+            "display_name": "Demo User",
+            "role": "admin",
+        }
+        self.destroy()
+        self.on_success(demo_user)
 
     def _login(self):
         username = self.username_entry.get().strip().lower()

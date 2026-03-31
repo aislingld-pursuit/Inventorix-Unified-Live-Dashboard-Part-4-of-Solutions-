@@ -7,17 +7,17 @@ Fragmented systems
 Effort Level
 Medium
 Timeframe
-Implement in Days 
+Implement in Days
 14-35
 Fixes
-3 separate apps for 
-tracking, reordering, 
+3 separate apps for
+tracking, reordering,
 and sample pulls
 
 Overview
-The team currently uses three disconnected tools to manage what should be one unified 
-workflow. Information falls through the gaps between systems, causing missed steps, 
-miscommunication, and wasted time. This solution creates a single Dashboard tab that 
+The team currently uses three disconnected tools to manage what should be one unified
+workflow. Information falls through the gaps between systems, causing missed steps,
+miscommunication, and wasted time. This solution creates a single Dashboard tab that
 consolidates current inventory, active requests, low-stock alerts, and team activity - all auto-
 updated from the existing tabs.
 
@@ -27,7 +27,7 @@ Root Cause This Fixes
 Step-by-Step Implementation
 1.	Identify all data currently split across separate tools and map it to source tabs
 2.	Create a new 'Dashboard' tab as the first tab in the master spreadsheet
-3.	Build summary sections using SUMIF, COUNTIF, and QUERY formulas that pull from 
+3.	Build summary sections using SUMIF, COUNTIF, and QUERY formulas that pull from
 existing tabs
 4.	Add a Current Inventory table showing quantity per product with conditional formatting
 5.	Add an Open Requests section showing unfulfilled requests from the Request Log
@@ -60,7 +60,7 @@ All coordinators, reps, and management
 Implementation Tips
 •	Keep the dashboard read-only - it's a view, not an entry point
 •	Pin the Dashboard tab as the first tab so it's the default landing view
-•	Use color bands: green = healthy stock, amber = getting low, red = urgent reorder 
+•	Use color bands: green = healthy stock, amber = getting low, red = urgent reorder
 needed
 •	Less is more - only show what someone needs to act on, not every data field
 
@@ -68,4 +68,3 @@ Remember
 •	This is one of 6 solutions being built in parallel by your team
 •	Implement in order: 02 → 01 → 03 → 04 → 05 → 06
 •	60-day target: reduce tracking errors by 50% and improve real-time visibility
-
