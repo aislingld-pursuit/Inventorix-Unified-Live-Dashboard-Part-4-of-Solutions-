@@ -9,8 +9,8 @@ import database as db
 class LoginView(ctk.CTkToplevel):
     """Full-window login overlay shown before the main app."""
 
-    def __init__(self, on_success):
-        super().__init__()
+    def __init__(self, parent, on_success):
+        super().__init__(parent)
         apply_theme()
         self.on_success = on_success
         self.title("NYC Showroom — Login")
@@ -19,7 +19,7 @@ class LoginView(ctk.CTkToplevel):
         self.configure(fg_color=BG_DARK)
         self.grab_set()
         self._build()
-        self.after(100, self._check_first_run)
+        self._after_id = self.after(100, self._check_first_run)
 
     # ── Layout ─────────────────────────────────────────────────────────────────
     def _build(self):
@@ -125,6 +125,7 @@ class LoginView(ctk.CTkToplevel):
             "display_name": "Demo User",
             "role": "admin",
         }
+        self.after_cancel(self._after_id)
         self.destroy()
         self.on_success(demo_user)
 
@@ -151,5 +152,6 @@ class LoginView(ctk.CTkToplevel):
             return
 
         db.update_last_login(user["id"])
+        self.after_cancel(self._after_id)
         self.destroy()
         self.on_success(dict(user))

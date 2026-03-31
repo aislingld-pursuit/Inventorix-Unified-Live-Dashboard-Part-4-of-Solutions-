@@ -19,15 +19,17 @@ NAV_ITEMS = [
 ADMIN_ITEM = ("⚙️",  "Admin",       AdminView)
 
 
-class MainApp(ctk.CTk):
-    def __init__(self, user: dict):
-        super().__init__()
+class MainApp(ctk.CTkFrame):
+    def __init__(self, parent, user: dict):
+        super().__init__(parent, fg_color=BG_DARK)
         apply_theme()
         self.user = user
-        self.title(f"NYC Showroom  |  {user['display_name']}")
-        self.geometry("1280x800")
-        self.minsize(1100, 700)
-        self.configure(fg_color=BG_DARK)
+        self._parent = parent
+        parent.title(f"NYC Showroom  |  {user['display_name']}")
+        parent.geometry("1280x800")
+        parent.minsize(1100, 700)
+        parent.configure(fg_color=BG_DARK)
+        parent.deiconify()
 
         self._active_btn = None
         self._current_view = None
@@ -35,6 +37,7 @@ class MainApp(ctk.CTk):
         self._build_sidebar()
         self._build_content()
         self._navigate("Dashboard")
+        self.pack(fill="both", expand=True)
 
     # ── Sidebar ────────────────────────────────────────────────────────────────
     def _build_sidebar(self):
@@ -139,21 +142,27 @@ class MainApp(ctk.CTk):
 
     def _logout(self):
         self.destroy()
-        _launch_login()
+        self._parent.withdraw()
+        from views.login_view import LoginView
+        login = LoginView(self._parent, lambda u: MainApp(self._parent, u))
+        login.protocol("WM_DELETE_WINDOW", lambda: (self._parent.quit(), self._parent.destroy()))
 
 
 # ── Entry points ───────────────────────────────────────────────────────────────
 def _launch_login():
     """Show login window then open main app on success."""
     from views.login_view import LoginView
-    root = ctk.CTk()
-    root.withdraw()
+    app = ctk.CTk()
+    app.withdraw()
 
     def on_success(user):
-        root.destroy()
-        app = MainApp(user)
-        app.mainloop()
+        login.destroy()
+        main = MainApp(app, user)
 
-    login = LoginView(on_success)
-    login.protocol("WM_DELETE_WINDOW", root.destroy)
-    root.mainloop()
+    def on_close():
+        app.quit()
+        app.destroy()
+
+    login = LoginView(app, on_success)
+    login.protocol("WM_DELETE_WINDOW", on_close)
+    app.mainloop()
